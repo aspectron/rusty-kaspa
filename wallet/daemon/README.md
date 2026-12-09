@@ -125,6 +125,7 @@ kaspa-wallet-daemon --password '<wallet password>' --network-id mainnet
 | Flag | Default | Description |
 |---|---|---|
 | `-p, --password` | prompt | Wallet storage password |
+| `--password-stdin` | off | Read wallet password from stdin |
 | `-n, --name` | `kaspa` | Wallet file name in `~/.kaspa` |
 | `-s, --rpc-server` | — | wRPC Borsh URL of the node |
 | `--network-id` | — | `mainnet`, `testnet-10`, `testnet-12`. Required without `--rpc-server`. Otherwise checked against the node. |

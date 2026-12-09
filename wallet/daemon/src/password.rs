@@ -2,16 +2,34 @@ use crossterm::{
     event::{self, Event, KeyCode, KeyEventKind, KeyModifiers},
     terminal,
 };
-use std::io::{self, Write};
+use std::io::{self, BufRead, IsTerminal, Write};
 
 const PASSWORD_PROMPT: &str = "Enter wallet password: ";
 const NO_PASSWORD_ERROR: &str = "no wallet password provided";
 
-pub fn resolve_password(password: Option<String>) -> Result<String, String> {
+pub fn resolve_password(password: Option<String>, password_stdin: bool) -> Result<String, String> {
     if let Some(password) = password {
         return Ok(password);
     }
+    if password_stdin && !io::stdin().is_terminal() {
+        return read_password_line(io::stdin().lock());
+    }
     prompt_hidden_password()
+}
+
+fn read_password_line(mut input: impl BufRead) -> Result<String, String> {
+    let mut password = String::new();
+    input.read_line(&mut password).map_err(read_error)?;
+    if password.ends_with('\n') {
+        password.pop();
+        if password.ends_with('\r') {
+            password.pop();
+        }
+    }
+    if password.is_empty() {
+        return Err(NO_PASSWORD_ERROR.to_string());
+    }
+    Ok(password)
 }
 
 fn prompt_hidden_password() -> Result<String, String> {
@@ -69,8 +87,27 @@ mod tests {
 
     #[test]
     fn given_password_is_returned_without_prompting() {
-        assert_eq!(resolve_password(Some("given".into())), Ok("given".into()));
-        assert_eq!(resolve_password(Some(String::new())), Ok(String::new()));
+        assert_eq!(resolve_password(Some("given".into()), false), Ok("given".into()));
+        assert_eq!(resolve_password(Some(String::new()), false), Ok(String::new()));
+    }
+
+    #[test]
+    fn password_line_ends_at_the_first_line_break() {
+        for input in ["secret\n", "secret\r\n", "secret", "secret\nnext\n"] {
+            assert_eq!(read_password_line(input.as_bytes()), Ok("secret".into()), "input {input:?}");
+        }
+    }
+
+    #[test]
+    fn missing_or_empty_password_line_is_refused() {
+        assert_eq!(read_password_line(&b""[..]), Err("no wallet password provided".into()));
+        assert_eq!(read_password_line(&b"\n"[..]), Err("no wallet password provided".into()));
+    }
+
+    #[test]
+    fn unreadable_password_line_is_a_read_error() {
+        let err = read_password_line(&b"\xff\n"[..]).unwrap_err();
+        assert!(err.starts_with("failed to read the wallet password: "), "{err}");
     }
 
     #[test]
