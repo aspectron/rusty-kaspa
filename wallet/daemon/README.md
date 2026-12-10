@@ -130,8 +130,8 @@ The wallet password is needed once at startup to decrypt the wallet file. There 
   waiting. A daemon started in the background from a shell (`&`) is stopped by the shell until it is brought to the
   foreground.
 - **`--password-stdin`**, for scripts and services. The first line of stdin is the password. A trailing line break
-  (`\n` or `\r\n`) is dropped, and the rest of the input is ignored. Empty or whitespace-only input and passwords longer
-  than 1024 bytes are refused. The daemon waits until the line or end of input arrives, so do not leave stdin open
+  (`\n` or `\r\n`) is dropped, and the rest of the input is ignored. An empty line is an empty password; input that ends
+  before any line is refused. The daemon waits until the line or end of input arrives, so do not leave stdin open
   without writing to it. Text typed at a terminal with this flag is echoed, so use the prompt for interactive starts.
 - **`--password`**. The password becomes part of the command line and is visible to other local users in `ps` and
   `/proc/<pid>/cmdline`, and it may end up in the shell history. Prefer one of the options above.
@@ -151,7 +151,8 @@ ExecStart=/usr/local/bin/kaspa-wallet-daemon --password-stdin --rpc-server ws://
 StandardInput=file:/etc/kaspa/wallet-password
 ```
 
-Leading and trailing whitespace is removed from the password whichever way it is passed.
+Whichever way the password is passed, a password longer than 1024 bytes (whitespace included) is refused, and leading
+and trailing whitespace is removed.
 
 | Flag | Default | Description |
 |---|---|---|

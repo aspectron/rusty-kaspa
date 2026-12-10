@@ -67,13 +67,18 @@ fn validate(password: String) -> Result<String, PasswordError> {
 }
 
 fn read_password_from_stdin(input: impl BufRead) -> Result<String, PasswordError> {
-    let mut password = String::with_capacity(MAX_PASSWORD_LEN.saturating_add(2));
-    if input.take((MAX_PASSWORD_LEN as u64).saturating_add(2)).read_line(&mut password)? == 0 {
+    let mut line = Vec::with_capacity(MAX_PASSWORD_LEN.saturating_add(2));
+    if input.take((MAX_PASSWORD_LEN as u64).saturating_add(2)).read_until(b'\n', &mut line)? == 0 {
         return Err(PasswordError::NoInput);
     }
-    let len = password.trim_end_matches(['\r', '\n']).len();
-    password.truncate(len);
-    Ok(password)
+    while matches!(line.last(), Some(b'\r' | b'\n')) {
+        line.pop();
+    }
+    if line.len() > MAX_PASSWORD_LEN {
+        return Err(PasswordError::TooLong);
+    }
+    String::from_utf8(line)
+        .map_err(|_| PasswordError::Input(io::Error::new(io::ErrorKind::InvalidData, "stream did not contain valid UTF-8")))
 }
 
 fn prompt_hidden_password() -> Result<String, PasswordError> {
@@ -139,6 +144,13 @@ mod tests {
     }
 
     #[test]
+    fn given_password_over_the_limit_is_refused() {
+        let mut long = args(&[]);
+        long.password = Some("a".repeat(MAX_PASSWORD_LEN + 1));
+        assert!(matches!(resolve_password(&long), Err(PasswordError::TooLong)));
+    }
+
+    #[test]
     fn password_line_ends_at_the_first_line_break() {
         for input in ["secret\n", "secret\r\n", "secret", "secret\nnext\n"] {
             let result = read_password_from_stdin(input.as_bytes());
@@ -168,6 +180,17 @@ mod tests {
             let result = read_password_from_stdin(input.as_bytes()).and_then(validate);
             assert!(matches!(result, Err(PasswordError::TooLong)), "{result:?}");
         }
+    }
+
+    #[test]
+    fn over_long_multibyte_line_is_a_length_error() {
+        for input in [format!("{}\u{e9}\n", "a".repeat(1025)), format!("{}\u{20ac}\n", "a".repeat(1024))] {
+            let result = read_password_from_stdin(input.as_bytes());
+            assert!(matches!(result, Err(PasswordError::TooLong)), "{result:?}");
+        }
+        let at_limit = format!("{}\u{e9}", "a".repeat(MAX_PASSWORD_LEN - 2));
+        let result = read_password_from_stdin(format!("{at_limit}\n").as_bytes()).and_then(validate);
+        assert!(matches!(result.as_deref(), Ok(password) if password == at_limit), "{result:?}");
     }
 
     #[test]
